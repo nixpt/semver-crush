@@ -205,42 +205,42 @@ fn check_single_req(v, raw_clause) {
     if str.len(c) == 0 || c == "*" {
         return true
     }
-    if str.starts_with(c, ">=") == 1 {
+    if str.starts_with(c, ">=") {
         let p = semver_parse(str.substring(c, 2, str.len(c)))
         if not p.ok {
             return false
         }
         return semver_cmp(v, p.value) >= 0
     }
-    if str.starts_with(c, "<=") == 1 {
+    if str.starts_with(c, "<=") {
         let p = semver_parse(str.substring(c, 2, str.len(c)))
         if not p.ok {
             return false
         }
         return semver_cmp(v, p.value) <= 0
     }
-    if str.starts_with(c, ">") == 1 {
+    if str.starts_with(c, ">") {
         let p = semver_parse(str.substring(c, 1, str.len(c)))
         if not p.ok {
             return false
         }
         return semver_cmp(v, p.value) > 0
     }
-    if str.starts_with(c, "<") == 1 {
+    if str.starts_with(c, "<") {
         let p = semver_parse(str.substring(c, 1, str.len(c)))
         if not p.ok {
             return false
         }
         return semver_cmp(v, p.value) < 0
     }
-    if str.starts_with(c, "=") == 1 {
+    if str.starts_with(c, "=") {
         let p = semver_parse(str.substring(c, 1, str.len(c)))
         if not p.ok {
             return false
         }
         return semver_cmp(v, p.value) == 0
     }
-    if str.starts_with(c, "^") == 1 {
+    if str.starts_with(c, "^") {
         let p = semver_parse(str.substring(c, 1, str.len(c)))
         if not p.ok {
             return false
@@ -259,7 +259,7 @@ fn check_single_req(v, raw_clause) {
         }
         return semver_cmp(v, upper) < 0
     }
-    if str.starts_with(c, "~") == 1 {
+    if str.starts_with(c, "~") {
         let p = semver_parse(str.substring(c, 1, str.len(c)))
         if not p.ok {
             return false
