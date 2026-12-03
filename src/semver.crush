@@ -42,7 +42,7 @@ fn parse_uint_strict(s, label) {
     return conv.to_int(s)
 }
 
-fn semver_parse(raw) {
+pub fn semver_parse(raw) {
     let s = str.trim(raw)
     if str.len(s) == 0 {
         return sv_err("empty version string")
@@ -90,7 +90,7 @@ fn semver_parse(raw) {
     }
 }
 
-fn semver_format(v) {
+pub fn semver_format(v) {
     let out = conv.to_str(v.major) + "." + conv.to_str(v.minor) + "." + conv.to_str(v.patch)
     if len(v.pre) > 0 {
         out = out + "-" + str.join(v.pre, ".")
@@ -133,7 +133,7 @@ fn cmp_pre_ident(a, b) {
 }
 
 // SemVer 2.0.0 precedence: returns -1, 0, or 1 (build metadata ignored).
-fn semver_cmp(a, b) {
+pub fn semver_cmp(a, b) {
     let c = cmp_int(a.major, b.major)
     if c != 0 {
         return c
@@ -170,19 +170,19 @@ fn semver_cmp(a, b) {
     return cmp_int(la, lb)
 }
 
-fn semver_bump_major(v) {
+pub fn semver_bump_major(v) {
     return {"major": v.major + 1, "minor": 0, "patch": 0, "pre": [], "build": ""}
 }
 
-fn semver_bump_minor(v) {
+pub fn semver_bump_minor(v) {
     return {"major": v.major, "minor": v.minor + 1, "patch": 0, "pre": [], "build": ""}
 }
 
-fn semver_bump_patch(v) {
+pub fn semver_bump_patch(v) {
     return {"major": v.major, "minor": v.minor, "patch": v.patch + 1, "pre": [], "build": ""}
 }
 
-fn semver_sort(versions) {
+pub fn semver_sort(versions) {
     let out = []
     for i in 0..len(versions) {
         out.push(versions[i])
@@ -278,7 +278,7 @@ fn check_single_req(v, raw_clause) {
     return semver_cmp(v, p.value) == 0
 }
 
-fn semver_satisfies(v, req) {
+pub fn semver_satisfies(v, req) {
     let clauses = str.split(req, ",")
     for i in 0..len(clauses) {
         if not check_single_req(v, clauses[i]) {
