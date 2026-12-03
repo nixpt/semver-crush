@@ -1,0 +1,11 @@
+[capsule]
+name        = "semver"
+version     = "0.1.0"
+description = "Pure-Crush SemVer 2.0.0 parser, precedence comparator, range matcher (^, ~, >=, <), and sorter (zero capabilities)."
+entry       = "src/semver.crush"
+language    = "crush"
+category    = "library"
+
+[capabilities]
+required = []
+optional = []

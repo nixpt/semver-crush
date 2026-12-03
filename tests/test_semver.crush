@@ -1,0 +1,63 @@
+import semver { semver_parse, semver_format, semver_cmp, semver_bump_major, semver_bump_minor, semver_bump_patch, semver_satisfies, semver_sort }
+import crush_test { suite_new, suite_test, suite_run, assert_eq, assert_true, assert_false }
+
+fn main() {
+    let s = suite_new("semver.crush", "tests/test_semver.crush")
+
+    suite_test(s, "parse & format with pre-release and build metadata", || {
+        let r = semver_parse("1.2.3-alpha.1+exp.sha.5114f85")
+        assert_true(r.ok, "parse ok")
+        assert_eq(r.value.major, 1, "major")
+        assert_eq(r.value.minor, 2, "minor")
+        assert_eq(r.value.patch, 3, "patch")
+        assert_eq(r.value.pre, ["alpha", "1"], "pre")
+        assert_eq(r.value.build, "exp.sha.5114f85", "build")
+        assert_eq(semver_format(r.value), "1.2.3-alpha.1+exp.sha.5114f85", "round-trip")
+        assert_false(semver_parse("01.2.3").ok, "reject leading zero")
+        assert_false(semver_parse("1.2").ok, "reject missing patch")
+    })
+
+    suite_test(s, "SemVer 2.0.0 precedence ordering", || {
+        let v1 = semver_parse("1.0.0-alpha").value
+        let v2 = semver_parse("1.0.0-alpha.1").value
+        let v3 = semver_parse("1.0.0-alpha.beta").value
+        let v4 = semver_parse("1.0.0-beta").value
+        let v5 = semver_parse("1.0.0-rc.1").value
+        let v6 = semver_parse("1.0.0").value
+        let v6b = semver_parse("1.0.0+build.99").value
+        assert_eq(semver_cmp(v1, v2), -1, "alpha < alpha.1")
+        assert_eq(semver_cmp(v2, v3), -1, "alpha.1 < alpha.beta")
+        assert_eq(semver_cmp(v3, v4), -1, "alpha.beta < beta")
+        assert_eq(semver_cmp(v4, v5), -1, "beta < rc.1")
+        assert_eq(semver_cmp(v5, v6), -1, "rc.1 < release")
+        assert_eq(semver_cmp(v6, v6b), 0, "build metadata ignored")
+        let sorted = semver_sort([v6, v3, v1, v5, v2, v4])
+        assert_eq(semver_format(sorted[0]), "1.0.0-alpha", "first")
+        assert_eq(semver_format(sorted[5]), "1.0.0", "last")
+    })
+
+    suite_test(s, "version bumps", || {
+        let v = semver_parse("1.2.3-rc.1+abc").value
+        assert_eq(semver_format(semver_bump_patch(v)), "1.2.4", "bump patch")
+        assert_eq(semver_format(semver_bump_minor(v)), "1.3.0", "bump minor")
+        assert_eq(semver_format(semver_bump_major(v)), "2.0.0", "bump major")
+    })
+
+    suite_test(s, "range matching (^, ~, >=, <, comma-AND)", || {
+        let v125 = semver_parse("1.2.5").value
+        let v130 = semver_parse("1.3.0").value
+        let v200 = semver_parse("2.0.0").value
+        let v025 = semver_parse("0.2.5").value
+        let v030 = semver_parse("0.3.0").value
+        assert_true(semver_satisfies(v125, "^1.2.3"), "^1.2.3 matches 1.2.5")
+        assert_true(semver_satisfies(v130, "^1.2.3"), "^1.2.3 matches 1.3.0")
+        assert_false(semver_satisfies(v200, "^1.2.3"), "^1.2.3 rejects 2.0.0")
+        assert_true(semver_satisfies(v025, "^0.2.3"), "^0.2.3 matches 0.2.5")
+        assert_false(semver_satisfies(v030, "^0.2.3"), "^0.2.3 rejects 0.3.0")
+        assert_true(semver_satisfies(v125, "~1.2.3"), "~1.2.3 matches 1.2.5")
+        assert_false(semver_satisfies(v130, "~1.2.3"), "~1.2.3 rejects 1.3.0")
+        assert_true(semver_satisfies(v125, ">=1.0.0, <2.0.0"), "compound range")
+    })
+
+    suite_run(s, "text", "")
+}

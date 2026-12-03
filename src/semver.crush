@@ -1,0 +1,289 @@
+// ============================================================================
+// semver.crush — Pure-Crush SemVer 2.0.0 Library (Zero Capabilities)
+// ============================================================================
+// API:
+//   - semver_parse(text)       -> { ok, value: {major, minor, patch, pre, build}, error }
+//   - semver_format(v)         -> "1.2.3-alpha.1+build"
+//   - semver_cmp(a, b)         -> -1 | 0 | 1  (full SemVer 2.0.0 precedence)
+//   - semver_bump_major/minor/patch(v)
+//   - semver_satisfies(v, req) -> Bool (^, ~, =, >, >=, <, <=, *, comma-AND)
+//   - semver_sort(versions)    -> sorted array of version maps
+// ============================================================================
+
+fn sv_ok(v) {
+    return {"ok": true, "value": v, "error": ""}
+}
+
+fn sv_err(msg) {
+    return {"ok": false, "value": {}, "error": msg}
+}
+
+fn is_digits(s) {
+    let n = str.len(s)
+    if n == 0 {
+        return false
+    }
+    for i in 0..n {
+        let c = conv.ord(str.char_at(s, i))
+        if c < 48 || c > 57 {
+            return false
+        }
+    }
+    return true
+}
+
+fn parse_uint_strict(s, label) {
+    if not is_digits(s) {
+        throw "invalid " + label + ": '" + s + "'"
+    }
+    if str.len(s) > 1 && str.char_at(s, 0) == "0" {
+        throw "leading zero not allowed in " + label + ": '" + s + "'"
+    }
+    return conv.to_int(s)
+}
+
+fn semver_parse(raw) {
+    let s = str.trim(raw)
+    if str.len(s) == 0 {
+        return sv_err("empty version string")
+    }
+    try {
+        let build = ""
+        let plus_idx = str.index_of(s, "+")
+        if plus_idx >= 0 {
+            build = str.substring(s, plus_idx + 1, str.len(s))
+            if str.len(build) == 0 {
+                throw "empty build metadata"
+            }
+            s = str.substring(s, 0, plus_idx)
+        }
+        let pre = []
+        let dash_idx = str.index_of(s, "-")
+        if dash_idx >= 0 {
+            let pre_str = str.substring(s, dash_idx + 1, str.len(s))
+            if str.len(pre_str) == 0 {
+                throw "empty pre-release"
+            }
+            let parts = str.split(pre_str, ".")
+            for i in 0..len(parts) {
+                let p = parts[i]
+                if str.len(p) == 0 {
+                    throw "empty pre-release identifier"
+                }
+                if is_digits(p) && str.len(p) > 1 && str.char_at(p, 0) == "0" {
+                    throw "leading zero in numeric pre-release: " + p
+                }
+                pre.push(p)
+            }
+            s = str.substring(s, 0, dash_idx)
+        }
+        let core = str.split(s, ".")
+        if len(core) != 3 {
+            throw "expected MAJOR.MINOR.PATCH, got '" + s + "'"
+        }
+        let major = parse_uint_strict(core[0], "major")
+        let minor = parse_uint_strict(core[1], "minor")
+        let patch = parse_uint_strict(core[2], "patch")
+        return sv_ok({"major": major, "minor": minor, "patch": patch, "pre": pre, "build": build})
+    } catch e {
+        return sv_err(conv.to_str(e))
+    }
+}
+
+fn semver_format(v) {
+    let out = conv.to_str(v.major) + "." + conv.to_str(v.minor) + "." + conv.to_str(v.patch)
+    if len(v.pre) > 0 {
+        out = out + "-" + str.join(v.pre, ".")
+    }
+    if str.len(v.build) > 0 {
+        out = out + "+" + v.build
+    }
+    return out
+}
+
+fn cmp_int(a, b) {
+    if a < b {
+        return -1
+    }
+    if a > b {
+        return 1
+    }
+    return 0
+}
+
+fn cmp_pre_ident(a, b) {
+    let a_num = is_digits(a)
+    let b_num = is_digits(b)
+    if a_num && b_num {
+        return cmp_int(conv.to_int(a), conv.to_int(b))
+    }
+    if a_num && not b_num {
+        return -1
+    }
+    if not a_num && b_num {
+        return 1
+    }
+    if a < b {
+        return -1
+    }
+    if a > b {
+        return 1
+    }
+    return 0
+}
+
+// SemVer 2.0.0 precedence: returns -1, 0, or 1 (build metadata ignored).
+fn semver_cmp(a, b) {
+    let c = cmp_int(a.major, b.major)
+    if c != 0 {
+        return c
+    }
+    c = cmp_int(a.minor, b.minor)
+    if c != 0 {
+        return c
+    }
+    c = cmp_int(a.patch, b.patch)
+    if c != 0 {
+        return c
+    }
+    let la = len(a.pre)
+    let lb = len(b.pre)
+    if la == 0 && lb == 0 {
+        return 0
+    }
+    if la == 0 && lb > 0 {
+        return 1
+    }
+    if la > 0 && lb == 0 {
+        return -1
+    }
+    let min_l = la
+    if lb < min_l {
+        min_l = lb
+    }
+    for i in 0..min_l {
+        let pc = cmp_pre_ident(a.pre[i], b.pre[i])
+        if pc != 0 {
+            return pc
+        }
+    }
+    return cmp_int(la, lb)
+}
+
+fn semver_bump_major(v) {
+    return {"major": v.major + 1, "minor": 0, "patch": 0, "pre": [], "build": ""}
+}
+
+fn semver_bump_minor(v) {
+    return {"major": v.major, "minor": v.minor + 1, "patch": 0, "pre": [], "build": ""}
+}
+
+fn semver_bump_patch(v) {
+    return {"major": v.major, "minor": v.minor, "patch": v.patch + 1, "pre": [], "build": ""}
+}
+
+fn semver_sort(versions) {
+    let out = []
+    for i in 0..len(versions) {
+        out.push(versions[i])
+    }
+    let n = len(out)
+    for i in 1..n {
+        let key = out[i]
+        let j = i - 1
+        while j >= 0 && semver_cmp(out[j], key) > 0 {
+            out[j + 1] = out[j]
+            j = j - 1
+        }
+        out[j + 1] = key
+    }
+    return out
+}
+
+fn check_single_req(v, raw_clause) {
+    let c = str.trim(raw_clause)
+    if str.len(c) == 0 || c == "*" {
+        return true
+    }
+    if str.starts_with(c, ">=") == 1 {
+        let p = semver_parse(str.substring(c, 2, str.len(c)))
+        if not p.ok {
+            return false
+        }
+        return semver_cmp(v, p.value) >= 0
+    }
+    if str.starts_with(c, "<=") == 1 {
+        let p = semver_parse(str.substring(c, 2, str.len(c)))
+        if not p.ok {
+            return false
+        }
+        return semver_cmp(v, p.value) <= 0
+    }
+    if str.starts_with(c, ">") == 1 {
+        let p = semver_parse(str.substring(c, 1, str.len(c)))
+        if not p.ok {
+            return false
+        }
+        return semver_cmp(v, p.value) > 0
+    }
+    if str.starts_with(c, "<") == 1 {
+        let p = semver_parse(str.substring(c, 1, str.len(c)))
+        if not p.ok {
+            return false
+        }
+        return semver_cmp(v, p.value) < 0
+    }
+    if str.starts_with(c, "=") == 1 {
+        let p = semver_parse(str.substring(c, 1, str.len(c)))
+        if not p.ok {
+            return false
+        }
+        return semver_cmp(v, p.value) == 0
+    }
+    if str.starts_with(c, "^") == 1 {
+        let p = semver_parse(str.substring(c, 1, str.len(c)))
+        if not p.ok {
+            return false
+        }
+        let base = p.value
+        if semver_cmp(v, base) < 0 {
+            return false
+        }
+        let upper = {"major": base.major + 1, "minor": 0, "patch": 0, "pre": [], "build": ""}
+        if base.major == 0 {
+            if base.minor > 0 {
+                upper = {"major": 0, "minor": base.minor + 1, "patch": 0, "pre": [], "build": ""}
+            } else {
+                upper = {"major": 0, "minor": 0, "patch": base.patch + 1, "pre": [], "build": ""}
+            }
+        }
+        return semver_cmp(v, upper) < 0
+    }
+    if str.starts_with(c, "~") == 1 {
+        let p = semver_parse(str.substring(c, 1, str.len(c)))
+        if not p.ok {
+            return false
+        }
+        let base = p.value
+        if semver_cmp(v, base) < 0 {
+            return false
+        }
+        let upper = {"major": base.major, "minor": base.minor + 1, "patch": 0, "pre": [], "build": ""}
+        return semver_cmp(v, upper) < 0
+    }
+    let p = semver_parse(c)
+    if not p.ok {
+        return false
+    }
+    return semver_cmp(v, p.value) == 0
+}
+
+fn semver_satisfies(v, req) {
+    let clauses = str.split(req, ",")
+    for i in 0..len(clauses) {
+        if not check_single_req(v, clauses[i]) {
+            return false
+        }
+    }
+    return true
+}
